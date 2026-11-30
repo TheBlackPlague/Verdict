@@ -555,13 +555,18 @@ def networks(request, engine=None, action=None, name=None, client=False):
     if not request.user.is_authenticated:
         return django.http.HttpResponseRedirect('/login/')
 
-    # Require approver credentials, unless downloading as a client
-    if not client and not Profile.objects.get(user=request.user).approver:
-        return django.http.HttpResponseRedirect('/index/')
+    profile = Profile.objects.filter(user=request.user).first()
 
-    # Split out Uploads, since there is no logic to disambiguate the name
+    # Uploading only requires an enabled account. Split out Uploads, since
+    # there is no logic to disambiguate the name
     if action.upper() == 'UPLOAD':
+        if not profile or not profile.enabled:
+            return redirect(request, '/networks/', error='You must have an enabled account to upload Networks')
         return OpenBench.utils.network_upload(request, engine, name)
+
+    # Require approver credentials, unless downloading as a client
+    if not client and not (profile and profile.approver):
+        return django.http.HttpResponseRedirect('/index/')
 
     # Push off all the actual effort to OpenBench.utils for all actions
     actions = {
@@ -584,9 +589,10 @@ def network_form(request):
     if not request.user.is_authenticated:
         return django.http.HttpResponseRedirect('/login/')
 
-    # Require approver credentials, unless downloading as a client
-    if not Profile.objects.get(user=request.user).approver:
-        return django.http.HttpResponseRedirect('/index/')
+    # Uploading Networks only requires an enabled account
+    profile = Profile.objects.filter(user=request.user).first()
+    if not profile or not profile.enabled:
+        return redirect(request, '/networks/', error='You must have an enabled account to upload Networks')
 
     # Get requests should not be reaching this point
     if request.method == 'GET':
