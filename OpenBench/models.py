@@ -20,11 +20,15 @@
 
 import hashlib
 import json
+import os
+import zstandard
 
 from django.db.models import CharField, IntegerField, BigIntegerField, BooleanField, FloatField
 from django.db.models import JSONField, ForeignKey, DateTimeField, OneToOneField
-from django.db.models import CASCADE, PROTECT, Model, TextChoices, UniqueConstraint
+from django.db.models import CASCADE, PROTECT, SET_NULL, Model, TextChoices, UniqueConstraint
 from django.contrib.auth.models import User
+
+from django.conf import settings
 
 class Engine(Model):
 
@@ -64,6 +68,9 @@ class EngineConfig(Model):
 
     # { 'test_presets' : {...}, 'tune_presets' : {...}, 'datagen_presets' : {...} }
     presets = JSONField(default=dict, blank=True)
+
+    # May change the Engine's global presets, which are the ones with no owner
+    owner = ForeignKey(User, SET_NULL, null=True, blank=True, related_name='owned_engines')
 
     def __str__(self):
         return self.name
@@ -222,6 +229,10 @@ class Test(Model):
     scale_method  = CharField(max_length=16, choices=ScaleMethod.choices, default=ScaleMethod.BASE)
     scale_nps     = IntegerField(default=0)
 
+    # Regexes over the ISA and Microarch names that Clients report
+    isa_regex   = CharField(max_length=128, default='.')
+    uarch_regex = CharField(max_length=128, default='.')
+
     # Tablebases and Match runner adjudicatoins
     syzygy_wdl  = CharField(max_length=16, default='OPTIONAL')
     syzygy_adj  = CharField(max_length=16, default='OPTIONAL')
@@ -323,8 +334,51 @@ class Network(Model):
     author      = CharField(max_length=64)
     created     = DateTimeField(auto_now_add=True)
 
+    # True if we hold a zstd compressed copy of the file, at compressed_path()
+    ob_compressed = BooleanField(default=False)
+
+    # Names ending in these hold data that is already compressed
+    COMPRESSED_SUFFIXES = (
+        '.zst', '.zstd', '.gz', '.gzip', '.bz2', '.xz', '.lzma', '.zip', '.7z', '.lz4', '.br', '.z',
+    )
+
     def __str__(self):
         return '[{}] {} ({})'.format(self.engine, self.name, self.sha256)
+
+    def is_precompressed(self):
+        return self.name.lower().endswith(self.COMPRESSED_SUFFIXES)
+
+    def compressed_path(self):
+        return os.path.join(settings.MEDIA_ROOT, '%s.zst' % (self.sha256))
+
+    def has_compressed_copy(self):
+        # Trust the flag only if the file is actually there
+        return self.ob_compressed and os.path.isfile(self.compressed_path())
+
+    def build_compressed_copy(self):
+
+        # Create Media/<sha256>.zst if appropriate. True if a usable copy exists
+        source = os.path.join(settings.MEDIA_ROOT, self.sha256)
+        target = self.compressed_path()
+
+        # Already compressed data gains nothing from being compressed again
+        if self.is_precompressed():
+            return False
+
+        # Nothing to do if the copy exists already
+        if os.path.isfile(target):
+            return True
+
+        # Nothing to compress if the original is missing
+        if not os.path.isfile(source):
+            return False
+
+        # Write to a temp file first, so a partial copy is never left behind
+        with open(source, 'rb') as fin, open(target + '.tmp', 'wb') as fout:
+            zstandard.ZstdCompressor().copy_stream(fin, fout)
+        os.replace(target + '.tmp', target)
+
+        return True
 
 class PGN(Model):
 
