@@ -4,14 +4,15 @@
     <table data-stack class="hoverable">
 
         <tr class="table-header">
-            <th class="numeric">#</th>
-            <th>User</th>
-            <th>Name</th>
-            <th>System</th>
-            <th>ISA</th>
-            <th>Workload</th>
-            <th class="numeric">Threads</th>
-            <th class="numeric">NPS</th>
+            <th class="numeric" aria-sort="none"><button type="button" class="table-sort" data-sort-col="0">#<span aria-hidden="true"> ↕</span></button></th>
+            <th aria-sort="none"><button type="button" class="table-sort" data-sort-col="1">User<span aria-hidden="true"> ↕</span></button></th>
+            <th aria-sort="none"><button type="button" class="table-sort" data-sort-col="2">Name<span aria-hidden="true"> ↕</span></button></th>
+            <th aria-sort="none"><button type="button" class="table-sort" data-sort-col="3">System<span aria-hidden="true"> ↕</span></button></th>
+            <th aria-sort="none"><button type="button" class="table-sort" data-sort-col="4">ISA<span aria-hidden="true"> ↕</span></button></th>
+            <th aria-sort="none"><button type="button" class="table-sort" data-sort-col="5">Microarch<span aria-hidden="true"> ↕</span></button></th>
+            <th aria-sort="none"><button type="button" class="table-sort" data-sort-col="6">Workload<span aria-hidden="true"> ↕</span></button></th>
+            <th class="numeric" aria-sort="none"><button type="button" class="table-sort" data-sort-col="7">Threads<span aria-hidden="true"> ↕</span></button></th>
+            <th class="numeric" aria-sort="none"><button type="button" class="table-sort" data-sort-col="8">NPS<span aria-hidden="true"> ↕</span></button></th>
         </tr>
 
         {% for machine in machines %}
@@ -21,6 +22,7 @@
                 <td data-label="Name">{{machine.info.machine_name}}</td>
                 <td data-label="System">{{machine.info.os_name}}</td>
                 <td data-label="ISA">{{machine.info.isa_name}}</td>
+                <td data-label="Microarch">{{machine.info.uarch_name|default:"Unknown"}}</td>
                 <td data-label="Workload">
                     {% if machine.current_workload %}
                         <a href="{{machine.current_workload|workload_url}}">
@@ -31,9 +33,9 @@
                     {% endif %}
                 </td>
                 <td data-label="Threads" class="numeric">{{machine.info.concurrency}}</td>
-                <td data-label="NPS" class="numeric">{{machine.dev_mnps|twoDigitPrecision}}M / {{machine.base_mnps|twoDigitPrecision}}M</td>
+                <td data-label="NPS" class="numeric" data-sort="{{machine.dev_mnps|default:0|stringformat:'f'}}">{{machine.dev_mnps|twoDigitPrecision}}M / {{machine.base_mnps|twoDigitPrecision}}M</td>
             </tr>
-        {% empty %}<tr><td colspan="8"><div class="empty-state"><strong>No machines connected</strong><p>Workers appear here when they connect to this server.</p></div></td></tr>{% endfor %}
+        {% empty %}<tr><td colspan="9"><div class="empty-state"><strong>No machines connected</strong><p>Workers appear here when they connect to this server.</p></div></td></tr>{% endfor %}
 
     </table>
 

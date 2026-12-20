@@ -65,7 +65,9 @@
             <div><dt>Syzygy WDL</dt><dd>{{ workload.syzygy_wdl|lower|capfirst }}</dd></div>
             <div><dt>Syzygy adj.</dt><dd>{{ workload.syzygy_adj|lower|capfirst }}</dd></div>
             <div><dt>Win adj.</dt><dd>{{ workload.win_adj }}</dd></div>
-            <div><dt>Draw adj.</dt><dd>{{ workload.draw_adj }}</dd></div>{% if type == "TUNE" %}
+            <div><dt>Draw adj.</dt><dd>{{ workload.draw_adj }}</dd></div>
+            <div><dt>ISA regex</dt><dd><code>{{ workload.isa_regex }}</code></dd></div>
+            <div><dt>Microarch regex</dt><dd><code>{{ workload.uarch_regex }}</code></dd></div>{% if type == "TUNE" %}
             <div><dt>Alpha</dt><dd>{{ workload.spsa_run.alpha }}</dd></div>
             <div><dt>Gamma</dt><dd>{{ workload.spsa_run.gamma }}</dd></div>
             <div><dt>A-ratio</dt><dd>{{ workload.spsa_run.a_ratio }}</dd></div>
@@ -101,11 +103,12 @@
       </section>
 {% endif %}
       <section class="card sum" aria-labelledby="sum-h">
-        <header class="card-head"><h2 id="sum-h">Results by contributor, CPU &amp; ISA</h2>
+        <header class="card-head"><h2 id="sum-h">Results by contributor and hardware</h2>
           <div class="seg seg-content seg-sm" role="tablist" aria-label="Group results by">
             <button type="button" role="tab" aria-selected="true" aria-controls="sum-user" data-sum="user">User</button>
             <button type="button" role="tab" aria-selected="false" aria-controls="sum-cpu" data-sum="cpu">CPU</button>
             <button type="button" role="tab" aria-selected="false" aria-controls="sum-isa" data-sum="isa">ISA</button>
+            <button type="button" role="tab" aria-selected="false" aria-controls="sum-uarch" data-sum="uarch">Microarch</button>
           </div>
         </header>
         <div id="summary-container"></div>

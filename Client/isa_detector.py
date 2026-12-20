@@ -25,12 +25,21 @@
 import subprocess
 import traceback
 
-def native_macros(cxx):
+# Every name detect_isa() can return
+ISA_NAMES = [
+    'x86-64-avx512icl',   'x86-64-vnni512', 'x86-64-avx512',       'x86-64-avxvnni',
+    'x86-64-bmi2',        'x86-64-avx2',    'x86-64-sse41-popcnt', 'x86-64-ssse3',
+    'x86-64-sse3-popcnt', 'x86-64',         'x86-32-sse41-popcnt', 'x86-32-sse2',
+    'x86-32',             'armv8-dotprod',  'armv8',               'armv7-neon',
+    'armv7',              'general-32',     'Unknown',
+]
 
-    # Ask the compiler for every macro it defines under -march=native, without
+def native_macros(cxx, march='native'):
+
+    # Ask the compiler for every macro it defines under -march=..., without
     # actually compiling anything. Output is a series of "#define NAME VALUE".
 
-    cmd    = [cxx, '-march=native', '-dM', '-E', '-']
+    cmd    = [cxx, '-march=%s' % (march), '-dM', '-E', '-']
     proc   = subprocess.run(cmd, input=b'', stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     return proc.stdout.decode('ascii', errors='ignore')
 
@@ -149,10 +158,10 @@ def detect_isa_arm(macros):
 
     return 'armv7-neon' if neon else 'general-32'
 
-def detect_isa(cxx):
+def detect_isa(cxx, march='native'):
 
     try:
-        macros = native_macros(cxx)
+        macros = native_macros(cxx, march)
         arch   = get_arch(macros)
 
         if arch == 'x86':
@@ -173,5 +182,6 @@ if __name__ == '__main__':
 
     import sys
 
-    cxx = sys.argv[1] if len(sys.argv) > 1 else 'g++'
-    print(detect_isa(cxx))
+    cxx   = sys.argv[1] if len(sys.argv) > 1 else 'g++'
+    march = sys.argv[2] if len(sys.argv) > 2 else 'native'
+    print(detect_isa(cxx, march))

@@ -10,6 +10,8 @@
     {{ engine_configs|json_script:"json-engines" }}
     {{ networks|json_script:"json-networks" }}
     {{ profile.repos|json_script:"json-repos" }}
+    {{ isa_names|json_script:"json-isa-names" }}
+    {{ uarch_names|json_script:"json-uarch-names" }}
 
     <script src="{% static 'create_workload.js' %}?{{ static_version }}"></script>
     <script src="{% static 'default_text.js' %}?{{ static_version }}"></script>
@@ -18,8 +20,11 @@
         document.addEventListener(
             'DOMContentLoaded', function () {
                 change_engine('{{ profile.engine }}', 'dev', '{{workload}}');
+                apply_first_preset();
                 enforce_default_text('dev_repo', 'https://github.com/');
                 enforce_default_text('base_repo', 'https://github.com/');
+                init_regex_selector('isa_regex', 'isa-options', 'json-isa-names');
+                init_regex_selector('uarch_regex', 'uarch-options', 'json-uarch-names');
             }, false
         );
     </script>
@@ -62,11 +67,12 @@
         <h2 id="s-preset">Preset</h2>
         <div class="fgroup presets">
           <div id="test-mode-buttons" data-workload="{{workload}}"></div>
+          <div id="preset-edit-controls" class="preset-edit-controls"></div>
           {% if workload == "TEST" %}
-          <div class="frow row-sprt"><label class="flabel" for="test_bounds">Bounds</label><div class="fctl"><input id="test_bounds" name="test_bounds"></div></div>
-          <div class="frow row-games"><label class="flabel" for="test_max_games">Max games</label><div class="fctl"><input id="test_max_games" name="test_max_games" inputmode="numeric"></div></div>
+          <div class="frow row-sprt"><label class="flabel" for="test_bounds">Bounds</label><div class="fctl"><input value="[0.00, 2.00]" id="test_bounds" name="test_bounds"></div></div>
+          <div class="frow row-games"><label class="flabel" for="test_max_games">Max games</label><div class="fctl"><input value="N/A" id="test_max_games" name="test_max_games" inputmode="numeric"></div></div>
           {% elif workload == "DATAGEN" %}
-          <div class="frow"><label class="flabel" for="datagen_max_games">Max games</label><div class="fctl"><input id="datagen_max_games" name="datagen_max_games" inputmode="numeric"></div></div>
+          <div class="frow"><label class="flabel" for="datagen_max_games">Max games</label><div class="fctl"><input value="16000" id="datagen_max_games" name="datagen_max_games" inputmode="numeric"></div></div>
           {% endif %}
         </div>
       </section>
@@ -102,8 +108,8 @@
               <div class="frow"><label class="flabel" for="dev_repo">Source</label><div class="fctl"><input id="dev_repo" name="dev_repo"></div></div>
               <div class="frow"><label class="flabel" for="dev_bench">Bench</label><div class="fctl"><input value="Autofill" id="dev_bench" name="dev_bench"></div></div>
               <div class="frow"><label class="flabel" for="dev_network">Network</label><div class="fctl"><select id="dev_network" name="dev_network"></select></div></div>
-              <div class="frow"><label class="flabel" for="dev_options">Options</label><div class="fctl"><input id="dev_options" name="dev_options"></div></div>
-              <div class="frow"><label class="flabel" for="dev_time_control">Time</label><div class="fctl"><input id="dev_time_control" name="dev_time_control"></div></div>
+              <div class="frow"><label class="flabel" for="dev_options">Options</label><div class="fctl"><input value="Threads=1 Hash=16" id="dev_options" name="dev_options"></div></div>
+              <div class="frow"><label class="flabel" for="dev_time_control">Time</label><div class="fctl"><input value="10.0+0.1" id="dev_time_control" name="dev_time_control"></div></div>
             </div>
             {% else %}
             <div class="disc-body pairs">
@@ -118,8 +124,8 @@
               <div class="prow stack"><span class="plabel">Source</span><div class="pcell" data-side="Dev"><input id="dev_repo" name="dev_repo" aria-label="{{dev_text}} source"></div><div class="pcell" data-side="Base"><input id="base_repo" name="base_repo" aria-label="Base source"></div></div>
               <div class="prow"><span class="plabel">Bench</span><div class="pcell" data-side="Dev"><input value="Autofill" id="dev_bench" name="dev_bench" aria-label="{{dev_text}} bench"></div><div class="pcell" data-side="Base"><input value="Autofill" id="base_bench" name="base_bench" aria-label="Base bench"></div></div>
               <div class="prow"><span class="plabel">Network</span><div class="pcell" data-side="Dev"><select id="dev_network" name="dev_network" aria-label="{{dev_text}} network"></select></div><div class="pcell" data-side="Base"><select id="base_network" name="base_network" aria-label="Base network"></select></div></div>
-              <div class="prow"><span class="plabel">Options</span><div class="pcell" data-side="Dev"><input id="dev_options" name="dev_options" aria-label="{{dev_text}} options"></div><div class="pcell" data-side="Base"><input id="base_options" name="base_options" aria-label="Base options"></div></div>
-              <div class="prow"><span class="plabel">Time</span><div class="pcell" data-side="Dev"><input id="dev_time_control" name="dev_time_control" aria-label="{{dev_text}} time"></div><div class="pcell" data-side="Base"><input id="base_time_control" name="base_time_control" aria-label="Base time"></div></div>
+              <div class="prow"><span class="plabel">Options</span><div class="pcell" data-side="Dev"><input value="Threads=1 Hash=16" id="dev_options" name="dev_options" aria-label="{{dev_text}} options"></div><div class="pcell" data-side="Base"><input value="Threads=1 Hash=16" id="base_options" name="base_options" aria-label="Base options"></div></div>
+              <div class="prow"><span class="plabel">Time</span><div class="pcell" data-side="Dev"><input value="10.0+0.1" id="dev_time_control" name="dev_time_control" aria-label="{{dev_text}} time"></div><div class="pcell" data-side="Base"><input value="10.0+0.1" id="base_time_control" name="base_time_control" aria-label="Base time"></div></div>
             </div>
             {% endif %}
           </details>
@@ -133,7 +139,7 @@
                   <option selected value="SPRT"> SPRT</option>
                   <option value="GAMES"> Fixed games</option>
                 </select></div></div>
-              <div class="frow"><label class="flabel" for="test_confidence">Confidence</label><div class="fctl"><input id="test_confidence" name="test_confidence"></div></div>
+              <div class="frow"><label class="flabel" for="test_confidence">Confidence</label><div class="fctl"><input value="[0.05, 0.05]" id="test_confidence" name="test_confidence"></div></div>
             </div>
           </details>
           {% elif workload == "TUNE" %}
@@ -191,7 +197,7 @@
               <div class="frow"><label class="flabel" for="priority">Priority</label><div class="fctl"><input value="0" id="priority" name="priority"></div></div>
               <div class="frow"><label class="flabel" for="throughput">Throughput</label><div class="fctl"><input value="1000" id="throughput" name="throughput" inputmode="numeric"></div></div>
               {% if workload == "TEST" or workload == "DATAGEN" %}
-              <div class="frow"><label class="flabel" for="workload_size">Workload size</label><div class="fctl"><input id="workload_size" name="workload_size" inputmode="numeric"></div></div>
+              <div class="frow"><label class="flabel" for="workload_size">Workload size</label><div class="fctl"><input value="16" id="workload_size" name="workload_size" inputmode="numeric"></div></div>
               {% endif %}
               <div class="frow"><label class="flabel" for="syzygy_wdl">Syzygy WDL</label><div class="fctl"><select id="syzygy_wdl" name="syzygy_wdl">
                 <option selected value="DISABLED"> Disabled </option>
@@ -202,6 +208,14 @@
                 <option value="4-MAN"> 4-man </option>
                 <option value="3-MAN"> 3-man </option>
               </select></div></div>
+            </div>
+          </details>
+
+          <details class="disc" data-disc="machines">
+            <summary><span class="disc-k">Machine settings</span>{% icon "chev" "ico-xs disc-chev" %}</summary>
+            <div class="disc-body">
+              <div class="frow"><label class="flabel" for="isa_regex">ISA</label><div class="fctl"><input value="." data-default="." id="isa_regex" name="isa_regex" spellcheck="false" autocomplete="off"><div id="isa-options" class="regex-options" aria-hidden="true"></div></div></div>
+              <div class="frow"><label class="flabel" for="uarch_regex">Microarch</label><div class="fctl"><input value="." data-default="." id="uarch_regex" name="uarch_regex" spellcheck="false" autocomplete="off"><div id="uarch-options" class="regex-options" aria-hidden="true"></div></div></div>
             </div>
           </details>
 
@@ -217,8 +231,8 @@
                 <option value="4-MAN"> 4-man </option>
                 <option value="3-MAN"> 3-man </option>
               </select></div></div>
-              <div class="frow"><label class="flabel" for="win_adj">Win adj.</label><div class="fctl"><input id="win_adj" name="win_adj"></div></div>
-              <div class="frow"><label class="flabel" for="draw_adj">Draw adj.</label><div class="fctl"><input id="draw_adj" name="draw_adj"></div></div>
+              <div class="frow"><label class="flabel" for="win_adj">Win adj.</label><div class="fctl"><input value="movecount=5 score=300" id="win_adj" name="win_adj"></div></div>
+              <div class="frow"><label class="flabel" for="draw_adj">Draw adj.</label><div class="fctl"><input value="movenumber=32 movecount=6 score=8" id="draw_adj" name="draw_adj"></div></div>
             </div>
           </details>
 

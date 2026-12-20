@@ -40,7 +40,8 @@ from wsgiref.util import FileWrapper
 
 from OpenSite.settings import PROJECT_PATH
 
-from OpenBench.config import OPENBENCH_CONFIG, PRESET_TYPES, verify_engine_presets
+from OpenBench.config import OPENBENCH_CONFIG
+from OpenBench.presets import PRESET_TYPES, verify_engine_presets
 from OpenBench.models import *
 from OpenBench.stats import TrinomialSPRT, PentanomialSPRT
 
@@ -308,9 +309,13 @@ def network_upload(request, engine, name):
         FileSystemStorage().save('%s' % (sha256), netfile)
 
     # Create the Network object mapping to the saved local file
-    Network.objects.create(
+    network = Network.objects.create(
         sha256=sha256, name=name,
         engine=engine, author=request.user.username)
+
+    # Keep a zstd copy alongside the file, which may already exist from another engine
+    if network.build_compressed_copy():
+        network.ob_compressed = True; network.save(update_fields=['ob_compressed'])
 
     # Redirect to Engine specific view, to add clarity
     return OpenBench.views.redirect(request, '/networks/%s/' % (engine), status='Uploaded %s for %s' % (name, engine))
@@ -334,12 +339,17 @@ def network_delete(request, engine, network):
     else:
         return OpenBench.views.redirect(request, '/networks/%s/' % (engine), error=message)
 
-def network_download(request, engine, network):
+def network_download(request, engine, network, compressed=False):
+
+    # Serve the zstd copy only if asked, and if we have one. Otherwise fall back
+    # to the original file. The filename (ending in .zst, or not) tells the caller
+    # which one they received. Custom headers do not survive nginx's X-Accel-Redirect
+    use_zstd = compressed and network.has_compressed_copy()
+    netfile  = network.compressed_path() if use_zstd else os.path.join(settings.MEDIA_ROOT, network.sha256)
 
     # Craft the download HTML response
-    netfile = os.path.join(settings.MEDIA_ROOT, network.sha256)
-    expires = (datetime.datetime.utcnow() + datetime.timedelta(days=7)).ctime()
-    return media_download_response(netfile, network.sha256, expires)
+    expires  = (datetime.datetime.utcnow() + datetime.timedelta(days=7)).ctime()
+    return media_download_response(netfile, os.path.basename(netfile), expires)
 
 def network_edit(request, engine, network):
 
@@ -471,7 +481,7 @@ def engine_verify(request, name):
 def engine_fields(request):
 
     # Presets are only offered when editing. A new Engine starts off blank
-    blank   = { x : { 'default' : {} } for x in PRESET_TYPES }
+    blank   = { x : {} for x in PRESET_TYPES }
     presets = json.loads(request.POST['presets']) if 'presets' in request.POST else blank
 
     return {
@@ -484,6 +494,7 @@ def engine_fields(request):
         'build_cpuflags'  : request.POST['build_cpuflags'],
         'build_systems'   : request.POST['build_systems'],
         'presets'         : presets,
+        'owner'           : User.objects.filter(username=request.POST.get('owner', '')).first(),
     }
 
 def engine_create(request, name):

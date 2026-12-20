@@ -219,7 +219,7 @@
             </tbody>
           </table>
         </div>`; };
-        box.innerHTML = panel(data.summary.user || [], 'User', 'user') + panel(data.summary.cpu_name || [], 'CPU', 'cpu', window.format_cpu_name) + panel(data.summary.isa_name || [], 'ISA', 'isa');
+        box.innerHTML = panel(data.summary.user || [], 'User', 'user') + panel(data.summary.cpu_name || [], 'CPU', 'cpu', window.format_cpu_name) + panel(data.summary.isa_name || [], 'ISA', 'isa') + panel(data.summary.uarch_name || [], 'Microarch', 'uarch');
       });
     };
 
@@ -227,83 +227,169 @@
       const body = document.getElementById('results-container'); if (!body || busy(body)) return;
       if (!res.length) { body.innerHTML = '<tr class="results-empty"><td colspan="7"><div class="empty-state"><strong>No machine results yet</strong><p>Results appear here once a machine reports games for this workload.</p></div></td></tr>'; return; }
       body.innerHTML = [...res].sort((a, b) => b.games - a.games).map(m => { const p = [m.LL, m.LD, m.DD, m.DW, m.WW];
+        const cls = [m.active && 'active-highlight', (m.timeloss > 0 || m.crashes > 0) && 'result-bad'].filter(Boolean).join(' ');
         return `
-            <tr${m.active ? ' class="active-highlight"' : ''}><th scope="row" data-label="#"><a href="/machines/${+m.machine__id}/" class="mach-id"><span class="num">${+m.machine__id}</span></a></th><td data-label="User">${escH(m.machine__user__username)}</td><td class="r num" data-label="Games">${n(m.games)}</td>
+            <tr${cls ? ` class="${cls}"` : ''}><th scope="row" data-label="#"><a href="/machines/${+m.machine__id}/" class="mach-id"><span class="num">${+m.machine__id}</span></a></th><td data-label="User">${escH(m.machine__user__username)}</td><td class="r num" data-label="Games">${n(m.games)}</td>
               <td class="hide-sm" data-label="Penta">${pentaRow(p)}</td>
               <td class="r num hide-sm" data-label="Pairs">${n(p.reduce((a, b) => a + b, 0))}</td><td class="r num${m.timeloss ? ' warn' : ' dim'}" data-label="Time">${m.timeloss}</td><td class="r num dim" data-label="Crash">${m.crashes}</td></tr>`; }).join('');
     };
   }
 
-  const presetHost = $('#test-mode-buttons'), form = $('form.sheet-form');
-  if (presetHost && form && window.engines && hasRepo(['apply_preset', 'create_preset_buttons', 'change_engine', 'set_test_type', 'add_defaults_to_preset', 'get_dev_engine', 'set_option'])) {
+  // Machines: sort by a column, and filter by any text. Both survive the live refreshes
+  const machLive = $('#machines-live'), machFilter = $('#machines-filter');
+  if (machLive) {
+    let sortCol = null, sortDir = 1;
+    const arrange = () => {
+      const table = $('table', machLive); if (!table) return;
+      const rows = $$('tr', table).filter(r => !r.classList.contains('table-header') && !r.querySelector('.empty-state'));
+      const q = (machFilter?.value || '').trim().toLowerCase();
+      rows.forEach(r => { r.hidden = !!q && !r.textContent.toLowerCase().includes(q); });
+      $$('.table-header th', table).forEach((th, i) => th.setAttribute('aria-sort', i === sortCol ? (sortDir > 0 ? 'ascending' : 'descending') : 'none'));
+      if (sortCol === null || !rows.length) return;
+      const key = r => r.cells[sortCol]?.dataset.sort || r.cells[sortCol]?.textContent.trim() || '';
+      rows.sort((a, b) => sortDir * key(a).localeCompare(key(b), undefined, { numeric: true })).forEach(r => r.parentNode.appendChild(r));
+    };
+    machLive.addEventListener('click', e => {
+      const b = e.target.closest('[data-sort-col]'); if (!b) return;
+      const col = +b.dataset.sortCol; sortDir = col === sortCol ? -sortDir : 1; sortCol = col; arrange();
+    });
+    machFilter?.addEventListener('input', arrange);
+    document.addEventListener('verdict:updated', arrange);
+    addEventListener('pageshow', arrange);
+  }
+
+  const presetHost = $('#test-mode-buttons'), presetCtl = $('#preset-edit-controls'), form = $('form.sheet-form');
+  if (presetHost && presetCtl && form && window.engines && hasRepo(['apply_preset', 'render_presets', 'change_engine', 'set_test_type', 'get_presets', 'preset_names', 'save_preset', 'finish_preset_edit', 'get_dev_engine'])) {
     const RE = /^(\S+)(?: ([^\[].*?))?(?: \[((?:SMP )?(\d+)T)\])?$/;
     const goalName = g => g || 'Standard';
-    const tcOf = k => k.split(' ')[0], tcRank = k => { const m = tcOf(k).match(/^(V*)([SL])TC$/); return m ? (m[2] === 'S' ? 0 : 1 + m[1].length) : Infinity; };
-    const PRESETS = { TUNE: 'tune_presets', DATAGEN: 'datagen_presets' };
-    const presetsOf = (eng, type) => window.engines[eng][PRESETS[type] || 'test_presets'] || {};
+    const tcOf = k => k.split(' ')[0], tcRank = k => { const m = tcOf(k).match(/^(V*)([SML])TC$/); return m ? { S: 0, M: 1, L: 2 }[m[2]] + m[1].length : Infinity; };
     const segHTML = (name, label, items, on) => `<div class="frow"><span class="flabel" id="pl-${name}">${label}</span><div class="fctl"><div class="seg seg-content seg-fill" role="radiogroup" aria-labelledby="pl-${name}">${items.map(([v, l]) => `<label><input type="radio" form="sheet-ui" name="${name}" value="${escH(v)}"${v === on ? ' checked' : ''}><span>${escH(l)}</span></label>`).join('')}</div></div></div>`;
-    let ownCall = false, markApplied = null, presetKeys = [], presetType = null, current = null;
+    const chipsHTML = (keys, label) => `<div class="chips" role="group" aria-labelledby="${label}">${keys.map(k => `<button type="button" class="chip-btn" aria-pressed="false" data-key="${escH(k)}">${escH(k)}</button>`).join('')}</div>`;
+    let ownCall = false, markApplied = null, presetKeys = [], current = null;
     const repoApply = window.apply_preset;
     window.apply_preset = function (key) { const r = repoApply.apply(this, arguments); if (presetKeys.includes(key)) current = key; if (!ownCall && markApplied) markApplied(key); return r; };
-    const applyOwn = (key, type) => { ownCall = true; try { window.apply_preset(key, type); } finally { ownCall = false; } };
-    const drawPresets = (keys, type) => {
-      if (!keys.length) { presetHost.innerHTML = ''; return; }
+    const applyOwn = key => { ownCall = true; try { window.apply_preset(key); } finally { ownCall = false; } };
+
+    // OpenBench reads the form from #content, which this sheet is not inside
+    window.collect_current_settings = () => Object.fromEntries([...form.elements]
+      .filter(x => x.id && x.form === form && x.value !== 'N/A' && x.id !== 'dev_branch').map(x => [x.id, x.value]));
+
+    // Global presets: a grid of time control, goal and threads where their names allow it, otherwise chips
+    const drawGlobal = (box, keys) => {
+      if (!keys.length) { box.innerHTML = ''; return () => {}; }
       const parsed = keys.map(k => { const mm = k.match(RE); return mm && { key: k, tc: mm[1], goal: mm[2] || '', thr: +(mm[4] || 1), sfx: mm[3] || '' }; });
       const uniq = f => [...new Set(parsed.map(f))];
       const grid = parsed.every(Boolean) && (() => { const t = uniq(p => p.tc), g = uniq(p => p.goal), nn = uniq(p => p.thr);
         return t.length * g.length * nn.length === keys.length && t.length > 1 ? { t, g, n: nn.sort((a, b) => a - b) } : null; })();
       if (!grid) {
-        presetHost.innerHTML = `<div class="chips" role="group" aria-labelledby="s-preset">${keys.map(k => `<button type="button" class="chip-btn" aria-pressed="false" data-key="${escH(k)}">${escH(k)}</button>`).join('')}</div>`;
-        const chips = $$('[data-key]', presetHost), press = k => chips.forEach(x => x.setAttribute('aria-pressed', String(x.dataset.key === k)));
-        chips.forEach(b => b.onclick = () => { press(b.dataset.key); applyOwn(b.dataset.key, type); after(); });
-        markApplied = k => { if (keys.includes(k)) press(k); };
-        return;
+        box.innerHTML = chipsHTML(keys, 's-preset');
+        const chips = $$('[data-key]', box), press = k => chips.forEach(x => x.setAttribute('aria-pressed', String(x.dataset.key === k)));
+        chips.forEach(b => b.onclick = () => { applyOwn(b.dataset.key); markApplied(b.dataset.key); after(); });
+        return press;
       }
       const find = (tc, goal, thr) => parsed.find(p => p.tc === tc && p.goal === goal && p.thr === thr)?.key;
       const thrName = k => k === 1 ? '1 thread' : parsed.find(p => p.thr === k)?.sfx || `${k}T`;
       const draw = (tc, goal, thr) => {
-        presetHost.innerHTML =
+        box.innerHTML =
           segHTML('p_tc', 'Time control', grid.t.map(x => [x, x]), tc) +
           (grid.g.length > 1 ? segHTML('p_goal', 'Goal', grid.g.map(g => [g, goalName(g)]), goal) : '') +
           (grid.n.length > 1 ? segHTML('p_smp', 'Threads', grid.n.map(k => [String(k), thrName(k)]), thr === null ? null : String(thr)) : '');
-        $$('.seg', presetHost).forEach(x => segSync(x, true));
+        $$('.seg', box).forEach(x => segSync(x, true));
       };
       draw(null, null, null);
-      markApplied = k => { const q = parsed.find(x => x.key === k); if (q) { draw(q.tc, q.goal, q.thr); after(); } };
-      presetHost.onchange = () => {
-        const v = k => presetHost.querySelector(`[name="${k}"]:checked`)?.value;
+      box.onchange = () => {
+        const v = k => box.querySelector(`[name="${k}"]:checked`)?.value;
         const tc = v('p_tc') ?? grid.t[0], goal = v('p_goal') ?? grid.g[0], thr = +(v('p_smp') ?? grid.n[0]);
         const focused = document.activeElement?.name;
         draw(tc, goal, thr);
-        if (focused) presetHost.querySelector(`[name="${focused}"]:checked`)?.focus({ preventScroll: true });
-        const key = find(tc, goal, thr); if (key) { applyOwn(key, type); after(); }
+        if (focused) box.querySelector(`[name="${focused}"]:checked`)?.focus({ preventScroll: true });
+        const key = find(tc, goal, thr); if (key) { applyOwn(key); markApplied(key); after(); }
+      };
+      return k => { const q = parsed.find(x => x.key === k); if (q) draw(q.tc, q.goal, q.thr); else draw(null, null, null); };
+    };
+
+    // Personal presets, which only their owner sees, are always chips
+    const drawPersonal = (box, keys) => {
+      if (!keys.length) { box.innerHTML = ''; return () => {}; }
+      box.innerHTML = `<div class="frow"><span class="flabel" id="pl-mine">Personal</span><div class="fctl">${chipsHTML(keys, 'pl-mine')}</div></div>`;
+      const chips = $$('[data-key]', box), press = k => chips.forEach(x => x.setAttribute('aria-pressed', String(x.dataset.key === k)));
+      chips.forEach(b => b.onclick = () => { applyOwn(b.dataset.key); markApplied(b.dataset.key); after(); });
+      return press;
+    };
+
+    // While editing, the presets of one scope are listed to be moved or deleted
+    const drawEditor = () => {
+      const edit = window.preset_edit, scope = edit.scope === 'global' ? 'global' : 'personal';
+      presetHost.innerHTML = edit.order.length
+        ? `<ol class="preset-edit" aria-label="Edit ${scope} presets">${edit.order.map((k, i) => `<li><span class="pe-name">${escH(k)}</span><span class="pe-acts">` +
+            `<button type="button" class="icon-btn" data-move="-1" data-i="${i}" aria-label="Move ${escH(k)} up"${i ? '' : ' disabled'}>↑</button>` +
+            `<button type="button" class="icon-btn" data-move="1" data-i="${i}" aria-label="Move ${escH(k)} down"${i < edit.order.length - 1 ? '' : ' disabled'}>↓</button>` +
+            `<button type="button" class="icon-btn pe-del" data-del="${i}" aria-label="Delete ${escH(k)}">×</button></span></li>`).join('')}</ol>`
+        : `<p class="preset-empty">Every ${scope} preset will be deleted.</p>`;
+      presetHost.onclick = e => {
+        const b = e.target.closest('button'); if (!b) return;
+        if (b.dataset.move) { const i = +b.dataset.i, j = i + +b.dataset.move; [edit.order[i], edit.order[j]] = [edit.order[j], edit.order[i]]; }
+        else if (b.dataset.del) edit.deleted.push(...edit.order.splice(+b.dataset.del, 1));
+        else return;
+        window.render_presets();
+        presetHost.querySelector(`[data-i="${b.dataset.i}"][data-move="${b.dataset.move}"]:not([disabled])`)?.focus();
       };
     };
-    window.create_preset_buttons = function (eng, type) {
-      markApplied = null; presetHost.onchange = null; current = null; presetType = type;
-      presetKeys = Object.keys(presetsOf(eng, type)).filter(k => k !== 'default').sort((a, b) => tcRank(a) - tcRank(b) || tcOf(a).localeCompare(tcOf(b), undefined, { numeric: true }));
-      drawPresets(presetKeys, type);
+
+    const drawControls = canGlobal => {
+      const edit = window.preset_edit, global = window.preset_scope === 'global';
+      const scopeSeg = canGlobal ? `<div class="seg seg-content seg-sm" role="radiogroup" aria-label="Preset scope">${[['user', 'Personal'], ['global', 'Global']].map(([v, l]) =>
+        `<label><input type="radio" form="sheet-ui" name="preset_scope_ui" value="${v}"${window.preset_scope === v ? ' checked' : ''}${edit ? ' disabled' : ''}><span>${l}</span></label>`).join('')}</div>` : '';
+      presetCtl.innerHTML = scopeSeg + (edit
+        ? '<span class="pe-gap"></span><button type="button" class="btn btn-quiet" data-act="cancel">Cancel</button><button type="button" class="btn" data-act="done">Done</button>'
+        : `<span class="pe-gap"></span><button type="button" class="btn btn-quiet" data-act="edit"${window.preset_names(window.preset_scope).length ? '' : ' disabled'}>Edit</button>` +
+          `<button type="button" class="btn" data-act="save">Save ${global ? 'global' : 'personal'} preset</button>`);
+      $$('.seg', presetCtl).forEach(x => segSync(x, true));
+      presetCtl.onchange = e => { if (e.target.name === 'preset_scope_ui') { window.preset_scope = e.target.value; window.render_presets(); } };
+      presetCtl.onclick = e => {
+        const act = e.target.closest('[data-act]')?.dataset.act;
+        if (act === 'save') window.save_preset(window.preset_scope);
+        else if (act === 'edit') { window.preset_edit = { scope: window.preset_scope, order: window.preset_names(window.preset_scope), deleted: [] }; window.render_presets(); }
+        else if (act === 'cancel') { window.preset_edit = null; window.render_presets(); }
+        else if (act === 'done') window.finish_preset_edit();
+      };
+    };
+
+    window.render_presets = function () {
+      markApplied = null; presetHost.onchange = presetHost.onclick = null;
+      const canGlobal = !!window.engines[window.get_dev_engine()].can_edit_global;
+      if (!canGlobal) window.preset_scope = 'user';
+      const globals = window.preset_names('global'), mine = window.preset_names('user');
+      presetKeys = [...globals, ...mine];
+      if (!presetKeys.includes(current)) current = null;
+      if (window.preset_edit) drawEditor();
+      else {
+        presetHost.innerHTML = '<div class="preset-global"></div><div class="preset-mine"></div>';
+        const marks = [drawGlobal(presetHost.firstChild, [...globals].sort((a, b) => tcRank(a) - tcRank(b))), drawPersonal(presetHost.lastChild, mine)];
+        markApplied = k => { marks.forEach(f => f(k)); after(); };
+        if (current) markApplied(current);
+      }
+      drawControls(canGlobal);
       setTimeout(after);
     };
 
+    // Changing the Dev Engine keeps the same preset if it has one, or starts from its first
     const repoChangeEngine = window.change_engine;
     window.change_engine = function (engine, target, type) {
-      const keep = target === 'base' ? current : null, r = repoChangeEngine.apply(this, arguments);
-      if (keep) window.apply_preset(keep, type);
+      const keep = current, r = repoChangeEngine.apply(this, arguments);
+      if (target === 'base' && keep) window.apply_preset(keep);
+      if (target === 'dev') { const names = [...window.preset_names('global'), ...window.preset_names('user')]; const next = names.includes(keep) ? keep : names[0]; if (next) window.apply_preset(next); }
       return r;
     };
 
     const repoSetTestType = window.set_test_type;
     window.set_test_type = function () {
       const r = repoSetTestType.apply(this, arguments);
-      if (current && $('#test_mode')?.value === 'SPRT') {
-        const settings = window.add_defaults_to_preset(window.get_dev_engine(), current, presetType);
-        for (const id of ['test_bounds', 'test_confidence']) if (settings[id]) window.set_option(id, settings[id]);
-      }
+      const settings = current && window.get_presets()[current];
+      if (settings && $('#test_mode')?.value === 'SPRT') for (const id of ['test_bounds', 'test_confidence']) if (settings[id]) document.getElementById(id).value = settings[id];
       return r;
     };
 
-    const presetSec = presetHost.closest('.fsec');
     function syncProxies(fromUI) {
       for (const id of ['test_mode', 'upload_pgns']) {
         const s = document.getElementById(id), radios = $$(`[name="${id}_ui"]`); if (!s || !radios.length) continue;
@@ -313,7 +399,7 @@
       }
       const tm = $('#test_mode'); if (tm) form.dataset.mode = tm.value;
     }
-    const after = () => { syncProxies(); if (presetSec) presetSec.hidden = !presetHost.children.length && !presetSec.querySelector('.presets > .frow'); };
+    const after = () => syncProxies();
     $$('[name="test_mode_ui"], [name="upload_pgns_ui"]').forEach(r => r.addEventListener('change', () => syncProxies(true)));
     form.addEventListener('change', e => { if (e.target.id === 'test_mode') syncProxies(); });
     form.addEventListener('toggle', e => { if (e.target.matches('details') && e.target.open) $$('.seg', e.target).forEach(x => segSync(x, true)); }, true);

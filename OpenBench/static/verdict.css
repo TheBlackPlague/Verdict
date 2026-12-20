@@ -962,6 +962,36 @@ input:is([type="submit"], [type="button"]) { height: auto; }
   .card, .fleet { box-shadow: inset 0 0 0 1px var(--sep-2); }
   .track, .ci, .wdl { background: rgb(255 255 255 / .2); }
 }
+/* Machines whose games crashed or lost on time */
+:where(.panel, .dtable) tr.result-bad > :is(td, th) { background: rgb(var(--warn-rgb) / .07); }
+.dtable tr.result-bad > th { box-shadow: inset 3px 0 0 var(--warn); }
+
+/* Machines: filter box above the live table */
+.machines-filter { display: flex; justify-content: flex-end; margin-bottom: 10px; }
+.machines-filter input { width: min(260px, 100%); height: 30px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--fill); color: var(--ink); outline: 0; }
+.machines-filter input::placeholder { color: var(--ink-3); }
+.machines-filter input:focus-visible { box-shadow: 0 0 0 2px var(--accent-hi); }
+
+/* Workload creation: ISA and Microarch regexes, with the names each one matches */
+.fctl:has(> .regex-options) { flex-direction: column; align-items: stretch; gap: 6px; }
+.regex-options { display: flex; flex-wrap: wrap; gap: 4px; }
+.regex-option { padding: 1px 7px; border-radius: 6px; background: var(--fill); color: var(--ink-3); font-size: 11px; }
+.regex-option.match { background: rgb(var(--pass-rgb) / .14); color: var(--pass); }
+.regex-option.miss { background: rgb(var(--fail-rgb) / .08); color: rgb(var(--fail-rgb) / .8); }
+
+/* Workload creation: saving, ordering and deleting presets */
+.preset-edit-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 0 10px; }
+.preset-edit-controls .pe-gap { flex: 1; }
+.preset-edit-controls .btn[disabled] { opacity: .45; pointer-events: none; }
+.preset-edit { display: grid; gap: 4px; margin: 0; padding: 8px 0 4px; list-style: none; }
+.preset-edit li { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 4px 0 12px; border-radius: 10px; background: var(--fill); }
+.preset-edit .pe-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.preset-edit .pe-acts { display: flex; gap: 2px; }
+.preset-edit .icon-btn { width: 28px; height: 28px; border-radius: 8px; }
+.preset-edit .icon-btn[disabled] { opacity: .3; pointer-events: none; }
+.preset-edit .pe-del:hover { color: var(--fail); }
+.preset-empty { padding: 10px 0; color: var(--ink-3); }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 1ms !important; animation: none !important; }
   .capsule:active, .cap-btn:active, .btn:active, .nav-tabs > a:active, .tb-tabs a:active { transform: none; }

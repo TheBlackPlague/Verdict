@@ -24,11 +24,13 @@
             <tr class="table-spacer"><td class="td-label"></td><td><br></td></tr>
 
             <tr><td class="td-label">ISA name</td><td>{{machine.info.isa_name}}</td></tr>
+            <tr><td class="td-label">Microarch</td><td>{{machine.info.uarch_name}}</td></tr>
             <tr><td class="td-label">CPU name</td><td>{{machine.info.cpu_name}}</td></tr>
             <tr><td class="td-label">CPU flags</td><td><pre>{{machine|cpuflagsBlock}}</pre></td></tr>
             <tr><td class="td-label">Logical cores</td><td>{{ machine.info.logical_cores|floatformat:"0g"|default:machine.info.logical_cores }}</td></tr>
             <tr><td class="td-label">Physical cores</td><td>{{ machine.info.physical_cores|floatformat:"0g"|default:machine.info.physical_cores }}</td></tr>
             <tr><td class="td-label">Total RAM (MB)</td><td>{{ machine.info.ram_total_mb|floatformat:"0g"|default:machine.info.ram_total_mb }}</td></tr>
+            <tr><td class="td-label">Huge pages</td><td>{{machine.info.huge_pages|default:"Unknown"}}</td></tr>
             <tr><td class="td-label">Syzygy WDL</td><td>{{machine.info.syzygy_max}}-man</td></tr>
             <tr><td class="td-label">CLI options</td><td>{{machine.info.cli_options}}</td></tr>
 
