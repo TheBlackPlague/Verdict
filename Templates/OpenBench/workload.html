@@ -103,11 +103,12 @@
       </section>
 {% endif %}
       <section class="card sum" aria-labelledby="sum-h">
-        <header class="card-head"><h2 id="sum-h">Results by contributor, CPU &amp; ISA</h2>
+        <header class="card-head"><h2 id="sum-h">Results by contributor and hardware</h2>
           <div class="seg seg-content seg-sm" role="tablist" aria-label="Group results by">
             <button type="button" role="tab" aria-selected="true" aria-controls="sum-user" data-sum="user">User</button>
             <button type="button" role="tab" aria-selected="false" aria-controls="sum-cpu" data-sum="cpu">CPU</button>
             <button type="button" role="tab" aria-selected="false" aria-controls="sum-isa" data-sum="isa">ISA</button>
+            <button type="button" role="tab" aria-selected="false" aria-controls="sum-uarch" data-sum="uarch">Microarch</button>
           </div>
         </header>
         <div id="summary-container"></div>

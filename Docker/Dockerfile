@@ -57,8 +57,9 @@ USER worker
 
 # client.py bootstraps the rest of the OpenBench client (worker.py and its
 # deps) from the server at runtime, so that's all we need to fetch here.
+# Verdict's client.py is needed, since it unpacks the Verdict repository.
 RUN mkdir -p /home/worker/OpenBench/Client && \
-    curl -fsSL https://raw.githubusercontent.com/AndyGrant/OpenBench/master/Client/client.py \
+    curl -fsSL https://raw.githubusercontent.com/TheBlackPlague/Verdict/master/Client/client.py \
         -o /home/worker/OpenBench/Client/client.py
 
 # credentials.<engine> files are bind-mounted read-only into the Client dir

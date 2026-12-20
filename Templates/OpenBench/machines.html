@@ -1,2 +1,2 @@
 {% extends "OpenBench/base.html" %}
-{% block content %}<div id="machines-live">{% include "OpenBench/Blocks/machines.html" %}</div>{% endblock %}
+{% block content %}<div class="machines-filter"><input type="search" id="machines-filter" placeholder="Filter machines" aria-label="Filter machines" aria-controls="machines-live" autocomplete="off" spellcheck="false"></div><div id="machines-live">{% include "OpenBench/Blocks/machines.html" %}</div>{% endblock %}

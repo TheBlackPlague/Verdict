@@ -9,6 +9,8 @@ COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt gunicorn==26.2.0 "psycopg[binary]==3.3.6"
 
 COPY OpenBench ./OpenBench
+# Workload creation checks the ISA and Microarch names that clients can report
+COPY Client/__init__.py Client/isa_detector.py Client/uarch_detector.py ./Client/
 COPY OpenSite ./OpenSite
 COPY Templates ./Templates
 COPY Config ./Config

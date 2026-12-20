@@ -224,8 +224,9 @@ def parse_save(body, preset_type):
     settings  = body['settings']
     overwrite = bool(body.get('overwrite', False))
 
-    if not re.match(r'^[a-zA-Z0-9_.+ -]{1,24}$', name):
-        raise PresetError('Names must be 1-24 characters of letters, digits, spaces, or _.+-')
+    # Verdict: brackets and longer names, for variants such as "LTC ELO-GAIN [SMP 2T]"
+    if not re.match(r'^[a-zA-Z0-9_.+ \[\]-]{1,48}$', name):
+        raise PresetError('Names must be 1-48 characters of letters, digits, spaces, or _.+-[]')
 
     if type(settings) != dict:
         raise PresetError('Malformed settings')
