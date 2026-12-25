@@ -37,6 +37,7 @@
 import os
 import re
 import requests
+import sys
 import traceback
 
 import Client.isa_detector
@@ -402,8 +403,9 @@ def verify_scale_method(errors, request, field):
 
 def collect_github_info(errors, request, field):
 
-    # Get branch name / commit sha / tag, and the API path for it
-    branch = request.POST['{0}_branch'.format(field)]
+    # Get branch name / commit sha / tag, and the API path for it. Pasted
+    # values often carry whitespace, which Github would fail to look up
+    branch = request.POST['{0}_branch'.format(field)].strip()
     bysha  = bool(re.search('^[0-9a-fA-F]{40}$', branch))
 
     # All API requests will share this common path. Some engines are private.
@@ -434,6 +436,8 @@ def collect_github_info(errors, request, field):
     ## - We will translate any branch name into a commit SHA for later use
     ## - Construct the URL to download the source code from Github into a .zip file.
 
+    data = None # Holds Github's explanation, if the lookup fails
+
     try: # Fetch data from the Github API
 
         # Lookup branch or commit sha, but will fail for tags
@@ -443,6 +447,7 @@ def collect_github_info(errors, request, field):
         # Check to see if the branch name was actually a tag name
         if not bysha and 'commit' not in data:
             url  = OpenBench.utils.path_join(base, 'commits', branch)
+            data = None
             data = requests.get(url, headers=headers).json()
 
         # Actual branches have to go one layer deeper
@@ -453,7 +458,8 @@ def collect_github_info(errors, request, field):
 
     except: # Unable to find for whatever reason
         traceback.print_exc()
-        errors.append('%s could not be found' % (branch or 'Branch'))
+        reason = github_error_reason(data)
+        errors.append('%s could not be found%s' % (branch or 'Branch', reason and ': ' + reason))
         return
 
     # A network override may discover its bench on the worker. Invalid or
@@ -466,6 +472,20 @@ def collect_github_info(errors, request, field):
 
     source = OpenBench.utils.path_join(base, 'zipball', data['sha'])
     return (source, branch, data['sha'], bench, data['commit']['message'])
+
+def github_error_reason(data):
+
+    # Failed requests are answered with a json object, containing a message
+    if not isinstance(data, dict) or not isinstance(data.get('message'), str):
+        return ''
+
+    print('Github API error: %s' % (data['message']), file=sys.stderr)
+
+    # Github includes our IP address in these, which Users should not see
+    if 'rate limit' in data['message'].lower():
+        return 'Github API rate limit exceeded, try again later'
+
+    return data['message']
 
 def requests_illegal_fork(request, field):
 
@@ -505,7 +525,7 @@ def determine_info(request, message):
         return info
 
     # Do not auto populate when the dev and base are the very same branch
-    if all(request.POST.get('dev_' + key) == request.POST.get('base_' + key) for key in ('engine', 'repo', 'branch')):
+    if all(request.POST.get('dev_' + key, '').strip() == request.POST.get('base_' + key, '').strip() for key in ('engine', 'repo', 'branch')):
         return ''
 
     # Strip the bench from the commit message, and tidy the whitespace
