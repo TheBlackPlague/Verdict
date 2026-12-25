@@ -440,18 +440,24 @@ def collect_github_info(errors, request, field):
 
     try: # Fetch data from the Github API
 
-        # Lookup branch or commit sha, but will fail for tags
-        url  = OpenBench.utils.path_join(base, 'commits' if bysha else 'branches', branch)
-        data = requests.get(url, headers=headers).json()
+        # Github would give us the default branch, if not told what to look for
+        assert branch
 
-        # Check to see if the branch name was actually a tag name
-        if not bysha and 'commit' not in data:
-            url  = OpenBench.utils.path_join(base, 'commits', branch)
-            data = None
+        # Lookup the branch, which will fail for tags and short commit shas
+        if not bysha:
+            url  = OpenBench.utils.path_join(base, 'branches', branch)
             data = requests.get(url, headers=headers).json()
 
+        # Lookup the commit sha or tag, as a list holding only that commit.
+        # Github can throttle /commits/<ref>, even when well under the rate limit
+        if bysha or 'commit' not in data:
+            url  = OpenBench.utils.path_join(base, 'commits')
+            data = None
+            data = requests.get(url, headers=headers, params={'sha' : branch, 'per_page' : 1}).json()
+            data = data[0] if isinstance(data, list) else data
+
         # Actual branches have to go one layer deeper
-        elif not bysha: data = data['commit']
+        else: data = data['commit']
 
         # Check that all the data we need going forward is present
         assert 'message' in data['commit'] and 'sha' in data
@@ -480,6 +486,10 @@ def github_error_reason(data):
         return ''
 
     print('Github API error: %s' % (data['message']), file=sys.stderr)
+
+    # Adds nothing to our own message
+    if data['message'] == 'Not Found':
+        return ''
 
     # Github includes our IP address in these, which Users should not see
     if 'rate limit' in data['message'].lower():
